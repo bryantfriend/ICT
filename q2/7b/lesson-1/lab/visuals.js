@@ -114,6 +114,66 @@ function tycoonScene(prefix,s,preview) {
     ${text(42,302,`${racks} RACKS BUILT`,'minor')}${text(779,302,`${powered} READY FOR WORK`,'minor','end')}`;
 }
 
+const FX_COLORS = { heat:'#ff8a59', mint:'#7cffcf', cyan:'#7beeff', gold:'#ffcd78', rose:'#ff8a9f' };
+
+function sparks(x,y,color,count=9) {
+  return Array.from({length:count},(_,i)=>{
+    const angle=i*2.39996;
+    const distance=30+(i%4)*14;
+    const dx=Math.round(Math.cos(angle)*distance);
+    const dy=Math.round(Math.sin(angle)*distance);
+    return `<g transform="translate(${x} ${y})"><circle r="${i%3+2}" fill="${color}" class="fx-particle" style="--dx:${dx}px;--dy:${dy}px;--delay:${i*.024}s"/></g>`;
+  }).join('');
+}
+
+function ring(x,y,color,r=20) {
+  return `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${color}" stroke-width="3" class="fx-ring"/>`;
+}
+
+function badge(x,y,value,color) {
+  return `<g transform="translate(${x} ${y})"><g class="fx-badge"><rect x="-55" y="-22" width="110" height="34" rx="8" fill="#101c29" stroke="${color}" stroke-width="2"/><text x="0" y="1" text-anchor="middle" style="fill:${color}">${value}</text></g></g>`;
+}
+
+function animationOverlay(id,s) {
+  const fx=s.fx;
+  if(!fx)return '';
+  const {heat,mint,cyan,gold,rose}=FX_COLORS;
+  let overlay='';
+  if(id==='repair'){
+    if(fx.kind==='burst'){
+      const tubes=fx.tubes.length?fx.tubes:[2,3];
+      overlay=tubes.map(i=>{
+        const x=100+i*124;
+        return `<path d="M${x-24} 201v-57q0-22 24-22t24 22v57Z" fill="#111820" stroke="#5b3d42" stroke-width="2"/>
+          <path d="m${x-19} 163 13-7 5 13 12-14 9 5m-21 9-5 16" fill="none" stroke="#ff9374" stroke-width="2"/>
+          ${ring(x,158,heat,22)}${sparks(x,157,heat,14)}
+          ${Array.from({length:4},(_,p)=>`<g transform="translate(${x-15+p*10} ${146-p*7})"><circle r="${10+p*3}" fill="#a7aeb0" class="fx-smoke" style="--dx:${p*13-17}px;--delay:${p*.14}s"/></g>`).join('')}`;
+      }).join('')+badge(410,88,'OVERHEAT',heat);
+    }
+    if(fx.kind==='repair')overlay=ring(100+fx.tube*124,160,mint)+sparks(100+fx.tube*124,160,mint,6);
+    if(fx.kind==='cool')overlay=[101,116,131].map((y,i)=>`<path d="M45 ${y}q55-24 110 0t110 0t110 0t110 0t110 0t110 0" fill="none" stroke="${cyan}" class="fx-breeze" style="--delay:${i*.11}s"/>`).join('');
+  } else if(id==='tube'){
+    const through=fx.kind==='pulse';
+    const x=through?656:417;
+    const color=fx.kind==='jam'?rose:cyan;
+    overlay=ring(x,153,color)+sparks(x,153,color,7)+
+      `<path d="M182 153H${x}" fill="none" stroke="${color}" class="fx-sweep" pathLength="1"/>`;
+  } else if(id==='logic'){
+    const match=fx.kind==='match';
+    const color=match?mint:rose;
+    overlay=ring(711,139,color)+sparks(711,139,color,8)+
+      `<path d="M155 124H225L284 157H665" fill="none" stroke="${color}" class="fx-sweep" pathLength="1"/>`;
+  } else if(fx.kind==='build'){
+    const x=160+fx.rack*124;
+    overlay=ring(x,183,cyan,37)+sparks(x,160,cyan)+badge(x,109,'RACK UP',cyan);
+  } else if(fx.kind==='pay'){
+    overlay=sparks(671,123,gold,12)+badge(671,123,'+$'+fx.amount,gold);
+  } else if(fx.kind==='reject'){
+    overlay=ring(675,146,rose,28)+badge(675,146,'NO SPACE',rose);
+  }
+  return `<g aria-hidden="true" pointer-events="none">${overlay}</g>`;
+}
+
 export function art(id,s,preview,gate) {
   const prefix = (preview?'card':'game')+'-'+id;
   const [top,bottom,neon,gold]=palettes[id];
@@ -133,6 +193,7 @@ export function art(id,s,preview,gate) {
     ${box(0,0,820,320,`url(#${prefix}-panel)`,'none',16)}
     ${box(0,0,820,320,`url(#${prefix}-grid)`,'none',16)}
     ${scene(prefix,s,preview,gate)}
+    ${preview?'':animationOverlay(id,s)}
   </svg>`;
 }
 

@@ -97,14 +97,15 @@ function act(action) {
   if(action==='start'){start();return;}
   if(s.phase!=='play')return;
   s.lastAction=action;
+  s.fx=null;
   if(current==='repair'){
     if(action==='fan'){
       if(s.fan)return;
-      s.fan=true;s.fanTime=1.6;s.feedback='❄ Cooling';
+      s.fan=true;s.fanTime=1.6;s.feedback='❄ Cooling';s.fx={kind:'cool'};
     }else{
       const tube=Number(action);
       if(!s.bad.includes(tube)){miss('× Find the red tube');draw();return;}
-      s.bad=s.bad.filter(i=>i!==tube);s.tested=s.bad;
+      s.bad=s.bad.filter(i=>i!==tube);s.tested=s.bad;s.fx={kind:'repair',tube};
       s.heat=Math.max(12,s.heat-3);
       hit();
       if(s.phase==='play'&&!s.bad.length)nextChallenge();
@@ -112,7 +113,7 @@ function act(action) {
   }else if(current==='tube'){
     const bit=Number(action);
     if(s.delay)return;
-    s.grid=Boolean(bit);
+    s.grid=Boolean(bit);s.fx={kind:bit===s.target?(bit?'pulse':'blocked'):'jam'};
     if(bit===s.target){hit();if(s.phase==='play')s.delay=.26;}
     else miss('× Match the incoming bit');
   }else if(current==='logic'){
@@ -120,19 +121,20 @@ function act(action) {
     const choice=Number(action);
     s.wires=[gates[choice]];
     [s.a,s.b]=[[0,0],[0,1],[1,0],[1,1]].find(([a,b])=>gate(gates[choice],a,b)!==gate(gates[s.target],a,b))||[1,1];
+    s.fx={kind:choice===s.target?'match':'mismatch'};
     if(choice===s.target){hit();if(s.phase==='play')s.delay=.45;}
     else miss('× Lamps differ');
   }else{
     if(action==='upgrade'){
       if(s.coins<18||s.racks>=5)return;
-      s.coins-=18;s.racks++;s.cooling=s.racks;s.supply=s.racks*2;s.feedback='↑ Rack installed';
+      s.coins-=18;s.racks++;s.fx={kind:'build',rack:s.racks-1};s.cooling=s.racks;s.supply=s.racks*2;s.feedback='↑ Rack installed';
       if(s.progress>=games[current].goal&&s.racks>=3)end(true);
       else nextChallenge();
     }else{
       const need=s.options[Number(action)];
-      if(need>s.racks){miss('× Need more racks');draw();return;}
+      if(need>s.racks){s.fx={kind:'reject'};miss('× Need more racks');draw();return;}
       const payment=6+need*6;
-      s.coins+=payment;
+      s.coins+=payment;s.fx={kind:'pay',amount:payment};
       hit(payment);
       if(s.phase==='play')nextChallenge();
     }
@@ -148,19 +150,19 @@ function tick(ms) {
   s.age+=dt;
   if(s.delay){
     s.delay=Math.max(0,s.delay-dt);
-    if(!s.delay){nextChallenge();draw();}
+    if(!s.delay){s.fx=null;nextChallenge();draw();}
   }
   if(current==='repair'){
     if(s.fan){s.fanTime-=dt;if(s.fanTime<=0)s.fan=false;}
     s.heat=clamp(s.heat+dt*(s.fan?-29:5+s.bad.length*2),0,100);
     const threshold=Math.max(.8,2.15-s.progress*.08);
-    if(s.age>=threshold&&s.bad.length<5){nextChallenge();draw();}
-    if(s.heat>=100){s.feedback='Overheated';end(false);return;}
+    if(s.age>=threshold&&s.bad.length<5){s.fx=null;nextChallenge();draw();}
+    if(s.heat>=100){s.feedback='Overheated';s.fx={kind:'burst',tubes:[...s.bad]};end(false);return;}
   }
   if(current==='tube'&&!s.delay&&s.age>=Math.max(1.25,3.1-s.progress*.11)){
-    miss('× Signal missed');nextChallenge();draw();
+    s.fx={kind:'jam'};miss('× Signal missed');nextChallenge();draw();
   }
-  if(current==='tycoon'&&s.age>=3.2){nextChallenge();draw();}
+  if(current==='tycoon'&&s.age>=3.2){s.fx=null;nextChallenge();draw();}
   if(s.left<=0){end(false);return;}
   updateLive();
 }

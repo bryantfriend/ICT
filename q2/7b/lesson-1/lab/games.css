@@ -104,4 +104,21 @@ body:has(#game:not([hidden])) .context { margin-block: .75rem .25rem; }
 .lamp.on { color: #092f22; background: #88efac; box-shadow: 0 0 .6rem #5cea9b; }
 @keyframes fault-flash { to { opacity: .72; } }
 @media(prefers-reduced-motion: reduce) { .pad.fault,.spark { animation: none; } }
+.fx-particle,.fx-smoke,.fx-badge { opacity: 0; }
+.fx-particle { animation: fx-particle .65s ease-out var(--delay) both; }
+.fx-smoke { animation: fx-smoke 1.7s ease-out var(--delay) both; }
+.fx-badge { animation: fx-badge .95s ease-out both; }
+.fx-ring { transform-box: fill-box; transform-origin: center; animation: fx-ring .52s ease-out both; }
+.fx-sweep { stroke-width: 6; stroke-linecap: round; stroke-dasharray: .22 1; animation: fx-sweep .24s ease-out both; }
+.fx-breeze { stroke-width: 5; stroke-dasharray: 24 25; animation: fx-breeze .9s ease-out var(--delay) both; }
+@keyframes fx-particle { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx),var(--dy)); } }
+@keyframes fx-smoke { 0% { opacity: 0; transform: scale(.35); } 22% { opacity: .68; } 100% { opacity: 0; transform: translate(var(--dx),-65px) scale(2.4); } }
+@keyframes fx-badge { 0% { opacity: 0; transform: translateY(8px); } 15%,60% { opacity: 1; } 100% { opacity: 0; transform: translateY(-23px); } }
+@keyframes fx-ring { from { opacity: 1; transform: scale(.6); } to { opacity: 0; transform: scale(2.4); } }
+@keyframes fx-sweep { from { opacity: 1; stroke-dashoffset: 0; } to { opacity: .3; stroke-dashoffset: -1; } }
+@keyframes fx-breeze { from { opacity: .85; stroke-dashoffset: 80; } to { opacity: 0; stroke-dashoffset: 0; } }
+@media(prefers-reduced-motion: reduce) {
+  .fx-particle,.fx-smoke,.fx-sweep,.fx-breeze { display: none; }
+  .fx-badge,.fx-ring { opacity: 1; }
+}
 
