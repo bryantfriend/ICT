@@ -1,3 +1,5 @@
+import { art } from './visuals.js';
+
 const games = {
   repair: ['ENIAC: Emergency Repair', 'Diagnose tubes, balance heat and power, and transmit three results before the deadline.'],
   tube: ['Inside the Vacuum Tube', 'Heat the cathode and change the grid voltage to send a five-bit message.'],
@@ -8,73 +10,20 @@ const games = {
 const $ = id => document.getElementById(id);
 const button = (label, action, attributes = '') => `<button type="button" data-action="${action}" ${attributes}>${label}</button>`;
 const row = (...items) => `<div class="actions">${items.join('')}</div>`;
-const label = (x, y, value) => `<text x="${x}" y="${y}">${value}</text>`;
-const wire = (d, active = false) => `<path d="${d}" class="${active ? 'flow' : 'wire'}"/>`;
-const rect = (x,y,w,h,fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="9" fill="${fill}"/>`;
-const bulb = (x,y,lit,broken = false) => `<g transform="translate(${x} ${y})">
-  <path d="M-17 24V-18a17 17 0 0 1 34 0v42Z" fill="#244955" stroke="#91bdba" stroke-width="2"/>
-  <path d="m-10 16 7-25 7 25 7-25" fill="none" stroke="${broken ? '#ff9e79' : lit ? '#ffd47a' : '#557e83'}" stroke-width="3" ${lit && !broken ? 'class="heat"' : ''}/>
-  ${rect(-19,22,38,10,'#82a5a6')}</g>`;
-const svg = (body, description = '') => `<svg viewBox="0 0 640 220" ${description ? `role="img" aria-label="${description}"` : 'aria-hidden="true"'} xmlns="http://www.w3.org/2000/svg">
-  <rect width="640" height="220" rx="14" fill="#102b38"/>${body}</svg>`;
-
 const problems = [[17,8,25,32,24],[14,9,23,21,26],[22,16,38,36,42]];
 const message = [1,0,1,1,0];
 const levels = ['NOT', 'AND', 'OR', 'Binary adder'];
 const newStates = {
-  repair: () => ({ running:false, left:120, heat:24, power:0, fan:false, spare:5, bad:[1,4], tested:[], completed:0, end:'' }),
-  tube: () => ({ hot:false, grid:false, sent:[], end:'' }),
+  repair: () => ({ running:false, paused:false, left:120, heat:24, power:0, fan:false, spare:5, bad:[1,4], tested:[], completed:0, end:'' }),
+  tube: () => ({ hot:false, grid:false, sent:[], streak:0, bestStreak:0, end:'' }),
   logic: () => ({ level:0, wires:[], a:0, b:0, passed:[], end:'' }),
-  tycoon: () => ({ cash:95, stock:0, racks:0, cooling:0, supply:2, jobs:0, end:'' })
+  tycoon: () => ({ cash:95, stock:0, racks:0, cooling:0, supply:2, jobs:0, ledger:[], end:'' })
 };
 
 let current = '';
 let state;
 let feedback = '';
 let elapsedRemainder = 0;
-
-function art(id, s, thumbnail = false) {
-  const title = thumbnail ? '' : games[id][0];
-  if (id === 'repair') {
-    return svg(rect(45,35,550,149,'#203e4b') + Array.from({length:6}, (_,i) => {
-      const x = 99+i*88;
-      const known = s.tested.includes(i);
-      const broken = known && s.bad.includes(i);
-      return bulb(x,98,thumbnail || (s.power && !broken),broken) + label(x-6,159,i+1) +
-        (known ? label(x-23,178,broken ? 'FAULT' : 'OK') : '');
-    }).join('') + (s.power ? wire('M65 49H576',true) : ''), title);
-  }
-  if (id === 'tube') {
-    const flowing = s.hot && s.grid;
-    return svg(`<rect x="55" y="40" width="530" height="126" rx="60" fill="#1a4352" stroke="#91bdba" stroke-width="3"/>
-      <path d="M138 67V139" stroke="${s.hot ? '#ffd47a' : '#759095'}" stroke-width="13" ${s.hot ? 'class="heat"' : ''}/>
-      <path d="M320 64V139" stroke="#9cc6b8" stroke-width="13" stroke-dasharray="7 5"/>
-      <path d="M502 67V139" stroke="#abc1b6" stroke-width="13"/>
-      ${s.hot ? wire(flowing ? 'M150 102H494' : 'M150 102H305',true) : ''}
-      ${label(99,195,'Cathode')}${label(276,195,'Control grid')}${label(477,195,'Plate')}`, title);
-  }
-  if (id === 'logic') {
-    const topology = s.wires[0] || 'open';
-    const parallel = topology === 'parallel';
-    const active = thumbnail || (s.level < 3 && gate(topology,s.a,s.b) === 1);
-    const diagram = s.level === 3
-      ? wire('M90 72H215L295 78H345',Boolean(s.a)) + wire('M90 152H215L295 142H345',Boolean(s.b)) +
-        rect(215,54,100,112,'#245a61') + label(237,115,'A / B') +
-        rect(345,54,160,48,'#245a61') + rect(345,118,160,48,'#245a61') +
-        wire('M505 78H552',gate(s.wires[0],s.a,s.b) === 1) + wire('M505 142H552',gate(s.wires[1],s.a,s.b) === 1) +
-        label(374,85,'Sum lamp') + label(374,149,'Carry lamp')
-      : wire(parallel ? 'M90 110H205V65H420V110H552 M205 110V155H420V110' : 'M90 110H552',active) +
-        bulb(287,parallel ? 65 : 110,true) + (parallel || topology === 'series' ? bulb(376,parallel ? 155 : 110,true) : '') +
-        `<circle cx="552" cy="110" r="20" fill="${active ? '#77e9ba' : '#395d61'}" ${active ? 'class="heat"' : ''}/>`;
-    return svg(diagram + label(73,197,'Inputs') + label(518,197,'Outputs'), title);
-  }
-  const racks = thumbnail ? 3 : s.racks;
-  return svg(rect(39,166,563,14,'#4b7778') +
-    Array.from({length:racks},(_,i) => rect(71+i*104,49,84,117,'#295361') +
-      bulb(113+i*104,98,true) + label(96+i*104,150,'RUN')).join('') +
-    (s.cooling || thumbnail ? wire('M67 37H568',true) : '') +
-    label(71,204, racks ? 'Computer room' : 'Empty workshop'), title);
-}
 
 function gate(topology, a, b) {
   if (topology === 'normally-closed') return 1-a;
@@ -88,8 +37,9 @@ function renderRepair() {
   const s = state;
   const stats = [`Time ${Math.ceil(s.left)}s`, `Heat ${Math.round(s.heat)}%`, `Power ${['Off','Low','High'][s.power]}`, `Cooling ${s.fan ? 'On' : 'Off'}`, `Spare tubes ${s.spare}`, `Results ${s.completed}/3`];
   if (!s.running || s.end) return [stats,s.end ? '' : row(button('Start 120-second repair shift','start','class="primary"'))];
+  if (s.paused) return [stats,row(button('Resume repair shift','pause','class="primary"'))];
   const [a,b,...choices] = problems[s.completed];
-  return [stats, row(button('Power off','power0',`aria-pressed="${s.power===0}"`),button('Low power','power1',`aria-pressed="${s.power===1}"`),button('High power','power2',`aria-pressed="${s.power===2}"`),button('Toggle cooling','fan',`aria-pressed="${s.fan}"`)) +
+  return [stats, row(button('Pause shift','pause'),button('Power off','power0',`aria-pressed="${s.power===0}"`),button('Low power','power1',`aria-pressed="${s.power===1}"`),button('High power','power2',`aria-pressed="${s.power===2}"`),button('Toggle cooling','fan',`aria-pressed="${s.fan}"`)) +
     '<div class="team" aria-label="Tube diagnostic controls">' + Array.from({length:6},(_,i) => button(
       s.tested.includes(i) && s.bad.includes(i) ? `Replace tube ${i+1}` : `Test tube ${i+1}`, `socket${i}`,
       s.tested.includes(i) && s.bad.includes(i) ? 'class="alert"' : ''
@@ -101,6 +51,8 @@ function repair(action) {
   const s = state;
   if (action === 'start') { s.running = true; feedback = 'Test each socket. A numbered fault must be replaced with the power off.'; return; }
   if (!s.running || s.end) return;
+  if (action === 'pause') { s.paused = !s.paused; feedback = s.paused ? 'Repair shift paused.' : 'Repair shift resumed.'; return; }
+  if (s.paused) return;
   if (action.startsWith('power')) { s.power = Number(action.slice(5)); feedback = 'Power adjusted.'; }
   if (action === 'fan') { s.fan = !s.fan; feedback = s.fan ? 'Cooling is on. Keep power low between jobs.' : 'Cooling is off. Watch the heat.'; }
   if (action.startsWith('socket')) {
@@ -121,8 +73,9 @@ function repair(action) {
     if (s.bad.length) { feedback = 'Repair every faulty tube before running the calculation.'; return; }
     if (s.power !== 2) { feedback = 'Switch to high power to run the calculation.'; return; }
     if (!s.fan || s.heat >= 82) { feedback = 'Start cooling and keep heat below 82% before running the calculation.'; return; }
-    if (Number(action.slice(6)) !== a+b) { feedback = 'Check your arithmetic and try again.'; return; }
+    if (Number(action.slice(6)) !== a+b) { s.mistakes++; feedback = 'Check your arithmetic and try again.'; return; }
     s.completed++;
+    if(s.completed===problems.length) s.finishBonus=Math.floor(s.left)+(s.heat<65?20:0);
     s.heat = Math.min(99,s.heat+12);
     if (s.completed === problems.length) {
       s.end = 'win';
@@ -150,10 +103,13 @@ function tube(action) {
   if (action === 'grid') { s.grid=!s.grid; feedback=s.grid?'The grid near 0 V allows released electrons toward the positive plate.':'The negative grid repels electrons and cuts off the plate current in this model.'; }
   if (action === 'send') {
     const bit=Number(s.hot && s.grid);
+    if (!s.hot || bit!==message[s.sent.length]) { s.mistakes++; s.streak=0; }
     if (s.sent.length===0 && bit!==1) { feedback='For a 1, heat the cathode and allow the electrons through the grid.'; return; }
     if (!s.hot) { feedback='Keep the cathode hot while signaling. Use the grid to switch the current.'; return; }
     if (bit!==message[s.sent.length]) { feedback='That output differs from the next target bit. Adjust the grid and retry.'; return; }
     s.sent.push(bit);
+    s.streak++;
+    s.bestStreak=Math.max(s.bestStreak,s.streak);
     feedback='Bit transmitted. Use the grid to set the next output.';
     if (s.sent.length===message.length) { s.end='win'; feedback='Message received. The hot cathode supplied electrons and the grid switched the plate current between 0 and 1.'; }
   }
@@ -204,11 +160,12 @@ function logic(action,value) {
     const result=gate(s.wires[0],s.a,s.b);
     const carry=gate(s.wires[1],s.a,s.b);
     if(result!==expected || (s.level===3 && carry!==(s.a&s.b))) {
+      s.mistakes++;
       feedback='This input did not match the goal. Recheck how your switches connect the output.';
       return;
     }
     const input=s.a*2+s.b;
-    if(!s.passed.includes(input)) s.passed.push(input);
+    if(!s.passed.includes(input)) { s.passed.push(input); s.validated.add(s.level+':'+input); }
     feedback=`Input test passed. ${s.passed.length=== (s.level===0?2:4) ? 'All input combinations passed.' : 'Try another input combination.'}`;
     if(s.level===3 && s.passed.length===4) { s.end='win'; feedback='Adder complete. Logic gates turned two input bits into a sum and a carry.'; }
   }
@@ -249,8 +206,74 @@ function tycoon(action) {
     const gross=action==='small'?40:35*used;
     const electricity=5*used;
     s.stock--; s.cash+=gross-electricity; s.jobs++;
+    s.ledger.unshift({kind:action,gross,electricity});
+    s.ledger.length=Math.min(s.ledger.length,4);
     feedback=`Contract delivered: $${gross} earned, $${electricity} spent on electricity, and one spare tube used.`;
   }
+}
+
+const metrics={
+  repair:'50 per calculation, 10 per replacement. A finished shift earns time and cooling bonuses. Wrong answers cost 5.',
+  tube:'20 per correct bit and 5 per bit in your best streak. Incorrect sends cost 5.',
+  logic:'15 per distinct input tested correctly, plus 50 for completing the adder. Failed tests cost 5.',
+  tycoon:'25 per contract, 15 per rack and up to 75 for cash on hand. Funding research earns 75.'
+};
+const medals={
+  repair:['ENIAC engineer',285],
+  tube:['Signal specialist',125],
+  logic:['Circuit designer',260],
+  tycoon:['Transistor pioneer',220]
+};
+const bestScores={};
+for (const id of Object.keys(games)) {
+  try { bestScores[id]=Math.max(0,Number(localStorage.getItem('ict.best.v1.'+id))||0); }
+  catch { bestScores[id]=0; }
+}
+
+function freshState() {
+  return {...newStates[current](),mistakes:0,finishBonus:0,validated:new Set()};
+}
+
+function score() {
+  const s=state;
+  const value={
+    repair:()=>s.completed*50+(5-s.spare)*10+s.finishBonus,
+    tube:()=>s.sent.length*20+s.bestStreak*5,
+    logic:()=>s.validated.size*15+(s.end==='win'?50:0),
+    tycoon:()=>s.jobs*25+s.racks*15+Math.min(75,Math.max(0,Math.floor((s.cash-95)/5)))+(s.end==='win'?75:0)
+  }[current]();
+  return Math.max(0,value-s.mistakes*5);
+}
+
+function renderScore() {
+  const scoreRulesOpen=$('score').querySelector('details')?.open;
+  const points=score();
+  if(points>bestScores[current]){
+    bestScores[current]=points;
+    try { localStorage.setItem('ict.best.v1.'+current,String(points)); }
+    catch { /* The in-memory best remains available for this visit. */ }
+  }
+  const [name,threshold]=medals[current];
+  const award=state.end==='win'?(points>=threshold?name:'Mission complete'):'';
+  $('score').innerHTML=`<div class="score-values"><span>Score <strong>${points}</strong></span><span>Personal best <strong>${bestScores[current]}</strong></span>${award?`<span class="award">${award}</span>`:''}</div><details ${scoreRulesOpen?"open":""}><summary>How scoring works</summary><p>${metrics[current]}</p></details>`;
+}
+
+function renderRecord() {
+  const s=state;
+  if(current==='repair') {
+    return `<p>Shift checklist: diagnose → replace with power off → cool the cabinets → run at high power.</p>`;
+  }
+  if(current==='tube') {
+    return `<div class="record-strip" aria-label="Transmission record"><strong>Signal log</strong>
+      ${message.map((bit,i)=>`<span class="${i<s.sent.length?'confirmed':''}" aria-label="Bit ${i+1}: ${s.sent[i]??'pending'}">${s.sent[i]??'·'}</span>`).join('')}
+      <span>Streak ${s.streak} · Best ${s.bestStreak}</span></div>`;
+  }
+  if(current==='logic') {
+    const inputs=s.level===0?[0,2]:[0,1,2,3];
+    return `<div class="record-strip" aria-label="Input combinations"><strong>Test record</strong>
+      ${inputs.map(n=>`<span class="${s.passed.includes(n)?'confirmed':''}">${s.level===0?n>>1:`${n>>1}${n&1}`} ${s.passed.includes(n)?'✓':'·'}</span>`).join('')}</div>`;
+  }
+  return s.ledger.length?`<div class="ledger"><strong>Recent contracts</strong><ul>${s.ledger.map(job=>`<li>${job.kind==='small'?'Small':'Large'} contract · $${job.gross-job.electricity} after electricity · 1 tube used</li>`).join('')}</ul></div>`:'';
 }
 
 const renderers={repair:renderRepair,tube:renderTube,logic:renderLogic,tycoon:renderTycoon};
@@ -263,11 +286,13 @@ function updateStats() {
 
 function draw() {
   const focused=document.activeElement?.dataset.action;
-  $('visual').innerHTML=art(current,state);
+  $('visual').innerHTML=art(current,state,false,gate);
   const [stats,controls]=renderers[current]();
   $('stats').innerHTML=stats.map(stat=>`<span>${stat}</span>`).join('');
   $('controls').innerHTML=controls;
   $('feedback').textContent=feedback;
+  renderScore();
+  $('record').innerHTML=renderRecord();
   if (focused) {
     const replacement=$('controls').querySelector(`[data-action="${focused}"]`) || $('controls').querySelector('button, select') || $('reset');
     replacement.focus({preventScroll:true});
@@ -283,7 +308,7 @@ function openRoute() {
     if(location.hash==='#activities') $('catalog').querySelector('a').focus();
     return;
   }
-  state=newStates[current]();
+  state=freshState();
   feedback='';
   elapsedRemainder=0;
   $('game-title').textContent=games[current][0];
@@ -294,7 +319,7 @@ function openRoute() {
 }
 
 function advance(ms) {
-  if(current!=='repair'||!state.running||state.end)return;
+  if(current!=='repair'||!state.running||state.paused||state.end)return;
   const s=state, seconds=ms/1000;
   elapsedRemainder+=ms;
   s.left=Math.max(0,s.left-seconds);
@@ -304,11 +329,17 @@ function advance(ms) {
     s.end='loss';
     feedback=s.left<=0?'Time ran out. Try diagnosing tubes first and running at high power only when needed.':'ENIAC overheated. Use cooling and reduce power between calculations.';
     draw();
-  } else if(elapsedRemainder>=200){elapsedRemainder%=200;updateStats();}
+  } else if(elapsedRemainder>=200){elapsedRemainder%=200;updateStats();
+    const meter=$('visual').querySelector('[data-heat]');
+    const reading=Math.round(s.heat);
+    meter?.setAttribute('width',reading*2);
+    meter?.setAttribute('fill',reading>=82?'#ff8881':'#edb36c');
+    const value=$('visual').querySelector('[data-heat-label]');
+    if(value)value.textContent=reading+'%';}
 }
 
 $('catalog').innerHTML=Object.entries(games).map(([id,[name,desc]])=>
-  `<a class="card" href="#${id}">${art(id,newStates[id](),true)}<span><strong>${name}</strong><span>${desc}</span></span></a>`).join('');
+  `<a class="card" href="#${id}">${art(id,newStates[id](),true,gate)}<span><strong>${name}</strong><span>${desc}</span></span></a>`).join('');
 $('controls').addEventListener('click',event=>{
   const control=event.target.closest('button[data-action]');
   if(!control)return;
@@ -321,9 +352,9 @@ $('controls').addEventListener('change',event=>{
   handlers[current](control.dataset.action,control.value);
   draw();
 });
-$('reset').addEventListener('click',()=>{state=newStates[current]();feedback='Activity restarted.';elapsedRemainder=0;draw();});
+$('reset').addEventListener('click',()=>{state=freshState();feedback='Activity restarted.';elapsedRemainder=0;draw();});
 window.addEventListener('hashchange',openRoute);
-window.render_game_to_text=()=>JSON.stringify({activity:current,state:current?state:null,feedback:current?feedback:''});
+window.render_game_to_text=()=>JSON.stringify({activity:current,state:current?{...state,validated:[...state.validated]}:null,score:current?score():0,feedback:current?feedback:''});
 window.advanceTime=advance;
 let last=performance.now();
 setInterval(()=>{const now=performance.now();advance(now-last);last=now;},100);

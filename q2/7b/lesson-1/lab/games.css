@@ -35,4 +35,34 @@ svg .heat { transform-box: fill-box; transform-origin: center; animation: glow 1
 @keyframes pulse { to { stroke-dashoffset: -44; } }
 @keyframes glow { to { opacity: .42; } }
 @media(prefers-reduced-motion: reduce) { svg * { animation: none !important; } }
+.card { grid-template-columns: minmax(7rem, 16rem) 1fr; padding: .8rem; }
+.card svg { border: 1px solid #405866; }
+#visual svg { border: 1px solid #496475; box-shadow: 0 12px 32px #142e3820; }
+.score { margin-block: .85rem; max-width: 52rem; }
+.score-values, .record-strip { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
+.score-values span { background: #163b42; color: white; padding: .35rem .65rem; border-radius: .45rem; font-variant-numeric: tabular-nums; }
+.score-values strong { margin-inline-start: .2rem; }
+.score-values .award { background: #775322; }
+.score details { margin-top: .55rem; }
+.score details p { margin: .3rem 0; }
+.score summary { color: #00574c; cursor: pointer; font-weight: 650; }
+.record { margin-top: 1rem; }
+.record p { margin: 0; }
+.record-strip span { background: #e1ebe6; border-radius: .35rem; padding: .22rem .5rem; }
+.record-strip .confirmed { background: #246652; color: white; }
+.ledger ul { margin: .35rem 0; padding-left: 1.35rem; }
+.game-scene text { fill: #dcecf0; font: 700 17px ui-monospace, Consolas, monospace; }
+.game-scene .display-label { font-size: 23px; letter-spacing: .035em; fill: #f0f5e9; }
+.game-scene .serial { font-size: 12px; fill: #ceebe7; }
+.game-scene .minor { fill: #b9d6d8; }
+.game-scene .trace { stroke: #527982; stroke-width: 3; fill: none; }
+.game-scene .trace.light { opacity: .32; }
+.game-scene .signal { fill: none; stroke: var(--neon); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 4 13; animation: signal 1s linear infinite; }
+.game-scene .live-led { animation: indicator 1.2s ease-in-out infinite alternate; }
+.game-scene .filament { animation: indicator .85s ease-in-out infinite alternate; }
+.game-scene .electron { fill: var(--neon); animation: drift 1.45s linear infinite; animation-delay: var(--delay); }
+@keyframes signal { to { stroke-dashoffset: -34; } }
+@keyframes indicator { to { opacity: .54; } }
+@keyframes drift { from { opacity: .12; transform: translateX(0); } 20%, 80% { opacity: 1; } to { opacity: .12; transform: translateX(var(--travel)); } }
+@media (max-width: 520px) { .card { grid-template-columns: minmax(6rem, 34%) 1fr; gap: .65rem; } }
 
