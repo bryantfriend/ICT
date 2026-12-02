@@ -72,4 +72,36 @@ svg .heat { transform-box: fill-box; transform-origin: center; animation: glow 1
 .offer-grid p { margin: .25rem 0 .6rem; }
 #controls { grid-template-columns: minmax(0,1fr); }
 .offer-grid article { min-width: 0; overflow-wrap: anywhere; }
+#game { max-width: 54rem; }
+body:has(#game:not([hidden])) h1 { display: none; }
+body:has(#game:not([hidden])) .context { margin-block: .75rem .25rem; }
+#game h2 { margin-top: .4rem; }
+#instructions { margin: .35rem 0 .7rem; }
+#controls .pad { min-height: 3.25rem; min-width: 0; font-size: clamp(1rem,3vw,1.28rem); font-weight: 800; padding: .5rem; touch-action: manipulation; }
+.pad-grid { display: grid; gap: .45rem; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.pad-grid.sockets { grid-template-columns: repeat(6,minmax(0,1fr)); }
+.pad-grid.two { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.pad small { display: block; }
+.pad.fault { background: #a42f39; color: white; border-color: #771a2b; animation: fault-flash .65s ease-in-out infinite alternate; }
+.pad.good { color: #064735; background: #c3efda; }
+.pad.locked { color: #5c4c4b; background: #f1e9dd; }
+.pad.bit { min-height: 4rem; }
+.pad.zero { background: #dce6f4; }
+.pad.one { background: #caeee3; }
+.tap-panel [data-socket] { cursor: pointer; }
+.tap-panel [data-socket]:hover { filter: brightness(1.25); }
+.arcade-fault { filter: drop-shadow(0 0 5px #ff575d); }
+.spark { animation: fault-flash .4s steps(2) infinite alternate; }
+.hot { background: #9e313c !important; color: white; }
+.signal-strip { display: grid; grid-template-columns: auto auto minmax(3rem,1fr); align-items: center; gap: 1rem; background: #183750; color: white; border-radius: .6rem; padding: .45rem .8rem; }
+.signal-strip > span { font-size: .82rem; letter-spacing: .06em; }
+.pulse-bit { font: 900 2.3rem/1 ui-monospace,monospace; color: #84e9fd; }
+.track { height: .55rem; border-radius: 1rem; overflow: hidden; background: #284e65; }
+.track i { display: block; width: 0; height: 100%; background: #73e7ff; }
+.lamp-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .4rem; }
+.lamp-grid span { display: grid; justify-items: center; padding: .3rem; border-radius: .5rem; background: #173a32; color: white; }
+.lamp { color: #dce6e1; border: 1px solid #789f92; border-radius: 100%; width: 1.8rem; line-height: 1.7rem; text-align: center; }
+.lamp.on { color: #092f22; background: #88efac; box-shadow: 0 0 .6rem #5cea9b; }
+@keyframes fault-flash { to { opacity: .72; } }
+@media(prefers-reduced-motion: reduce) { .pad.fault,.spark { animation: none; } }
 

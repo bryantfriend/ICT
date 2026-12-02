@@ -24,8 +24,9 @@ function tubeShape(prefix,x,y,lit,broken=false) {
 
 function cabinet(prefix, x, y, index, powered, broken, known, compact=false) {
   const status = known ? broken ? 'FAULT' : 'READY' : powered ? 'ACTIVE' : 'STANDBY';
-  return `<g transform="translate(${x} ${y})">
+  return `<g transform="translate(${x} ${y})" ${compact?'':`data-socket="${Number(index)-1}"`} class="${broken?'arcade-fault':''}">
     ${box(0,0,106,179,'#293b49','#657687')}
+    ${broken?'<path d="M67 40 72 49 82 46 75 58 88 63 74 66 75 77 66 68 57 79 58 64 49 60 59 55 55 46 64 50Z" fill="#ffb184" opacity=".8" class="spark"/>':''}
     ${box(8,10,90,151,'#12252f','#456875')}
     ${box(15,20,76,15,'#415661','#688793',3)}
     ${led(24,28,powered && !broken)}${led(42,28,broken,'#ff8d85')}
@@ -86,7 +87,7 @@ function logicScene(prefix,s,preview,gate) {
       (topology==='series'?tubeShape(prefix,480,150,active):'');
   }
   return `${text(39,45,'LOGIC BENCH  /  PATCH BAY','display-label')}
-    ${text(781,45,adder?'ADDER':preview?'GATE TEST':['NOT','AND','OR'][s.level],'minor','end')}
+    ${text(781,45,adder?'ADDER':preview?'GATE TEST':({'normally-closed':'NOT',series:'AND',parallel:'OR'}[topology]||'OPEN CIRCUIT'),'minor','end')}
     ${box(33,69,753,199,'#142c2b','#557c6e',13)}
     ${wiring}
     ${box(57,102,97,48,'#2c4c40','#668f79')}${led(76,125,preview||!!s.a)}${text(94,131,`A · ${preview?1:s.a}`,'minor')}
