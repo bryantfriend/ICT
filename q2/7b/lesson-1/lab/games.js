@@ -2,7 +2,7 @@ import { art } from './visuals.js';
 
 const games = {
   repair: ['ENIAC: Emergency Repair', 'Diagnose tubes, balance heat and power, and transmit three results before the deadline.'],
-  tube: ['Inside the Vacuum Tube', 'Heat the cathode and change the grid voltage to send a five-bit message.'],
+  tube: ['Inside the Vacuum Tube', 'Heat the cathode and change the grid voltage to send three coded dispatches through interference.'],
   logic: ['Vacuum Tube Logic Lab', 'Wire switches, test every input, and build a one-bit binary adder.'],
   tycoon: ['Computer Tycoon: 1945', 'Build a computer business, fulfill contracts, and fund transistor research.']
 };
@@ -10,14 +10,38 @@ const games = {
 const $ = id => document.getElementById(id);
 const button = (label, action, attributes = '') => `<button type="button" data-action="${action}" ${attributes}>${label}</button>`;
 const row = (...items) => `<div class="actions">${items.join('')}</div>`;
-const problems = [[17,8,25,32,24],[14,9,23,21,26],[22,16,38,36,42]];
-const message = [1,0,1,1,0];
+const shuffle = items => {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+};
+const sequence = length => Array.from({length},(_,i)=>i);
+const makeJobs = () => sequence(3).map((_,i)=>{
+  const [a,b] = shuffle(sequence(26).map(n=>n+8)).slice(0,2);
+  const answer = i===1?a*b:a+b;
+  return {a,b,multiply:i===1,answer,choices:shuffle([answer,answer+3,answer-2,answer+8])};
+});
+const packets = () => {
+  const [first,second] = shuffle([9,10,11,12,13,14]).slice(0,2);
+  return [5,first,second].map(value=>({value,bits:sequence(4).map(i=>(value>>(3-i))&1)}));
+};
+const contracts = [
+  {name:'University tables', racks:1, payout:42, wear:1},
+  {name:'Weather bureau', racks:1, payout:51, wear:2},
+  {name:'Engineering survey', racks:2, payout:81, wear:1},
+  {name:'Priority research', racks:2, payout:106, wear:3},
+  {name:'National statistics', racks:3, payout:129, wear:2}
+];
+
 const levels = ['NOT', 'AND', 'OR', 'Binary adder'];
 const newStates = {
-  repair: () => ({ running:false, paused:false, left:120, heat:24, power:0, fan:false, spare:5, bad:[1,4], tested:[], completed:0, end:'' }),
-  tube: () => ({ hot:false, grid:false, sent:[], streak:0, bestStreak:0, end:'' }),
-  logic: () => ({ level:0, wires:[], a:0, b:0, passed:[], end:'' }),
-  tycoon: () => ({ cash:95, stock:0, racks:0, cooling:0, supply:2, jobs:0, ledger:[], end:'' })
+  repair: () => ({ running:false, paused:false, left:120, heat:24, power:0, fan:false, spare:5, bad:shuffle(sequence(6)).slice(0,2), tested:[], completed:0, jobs:makeJobs(), charge:100, diagnostic:0, end:'' }),
+  tube: () => ({ hot:false, grid:false, sent:[], streak:0, bestStreak:0, packets:packets(), integrity:3, recalibrate:false, clean:0, end:'' }),
+  logic: () => ({ level:0, wires:[], a:0, b:0, passed:[], probe:[Math.floor(Math.random()*2),0], end:'' }),
+  tycoon: () => ({ cash:95, stock:0, racks:0, cooling:0, supply:2, jobs:0, ledger:[], week:1, maxWeeks:7, end:'' })
 };
 
 let current = '';
@@ -34,86 +58,107 @@ function gate(topology, a, b) {
 }
 
 function renderRepair() {
-  const s = state;
-  const stats = [`Time ${Math.ceil(s.left)}s`, `Heat ${Math.round(s.heat)}%`, `Power ${['Off','Low','High'][s.power]}`, `Cooling ${s.fan ? 'On' : 'Off'}`, `Spare tubes ${s.spare}`, `Results ${s.completed}/3`];
-  if (!s.running || s.end) return [stats,s.end ? '' : row(button('Start 120-second repair shift','start','class="primary"'))];
-  if (s.paused) return [stats,row(button('Resume repair shift','pause','class="primary"'))];
-  const [a,b,...choices] = problems[s.completed];
-  return [stats, row(button('Pause shift','pause'),button('Power off','power0',`aria-pressed="${s.power===0}"`),button('Low power','power1',`aria-pressed="${s.power===1}"`),button('High power','power2',`aria-pressed="${s.power===2}"`),button('Toggle cooling','fan',`aria-pressed="${s.fan}"`)) +
-    '<div class="team" aria-label="Tube diagnostic controls">' + Array.from({length:6},(_,i) => button(
-      s.tested.includes(i) && s.bad.includes(i) ? `Replace tube ${i+1}` : `Test tube ${i+1}`, `socket${i}`,
-      s.tested.includes(i) && s.bad.includes(i) ? 'class="alert"' : ''
-    )).join('') + '</div>' +
-    `<strong>Transmit the result of ${a} + ${b}</strong>` + row(...choices.map(n=>button(n,`answer${n}`)))];
+  const s=state;
+  const stats=[`Time ${Math.ceil(s.left)}s`,`Heat ${Math.round(s.heat)}%`,`Reserve ${Math.floor(s.charge)}%`,
+    `Cooling ${s.fan?'On':'Off'}`,`Spare tubes ${s.spare}`,`Jobs ${s.completed}/3`];
+  if(!s.running||s.end)return [stats,s.end?'':row(button('Start repair shift','start','class="primary"'))];
+  if(s.paused)return [stats,row(button('Resume repair shift','pause','class="primary"'))];
+  const job=s.jobs[s.completed];
+  const clue = s.bad.length ? `Panel report: ${s.bad.length} faulty tube${s.bad.length===1?'':'s'} across ${[...new Set(s.bad.map(i=>i<3?'bank A (tubes 1–3)':'bank B (tubes 4–6)'))].join(' and ')}.` : 'Panel report: all tubes operational.';
+  return [stats,`<div class="mission"><strong>Job ${s.completed+1} · ${['University','Engineering','Statistics'][s.completed]}</strong><p>${clue}</p></div>` +
+    row(button('Pause','pause'),...['Power off','Low power','High power'].map((name,i)=>button(name,`power${i}`,`aria-pressed="${s.power===i}"`)),button('Cooling fans','fan',`aria-pressed="${s.fan}"`))+
+    '<div class="team" aria-label="Tube diagnostic controls">'+sequence(6).map(i=>{
+      const known=s.tested.includes(i);
+      return button(known?(s.bad.includes(i)?`Replace tube ${i+1}`:`Tube ${i+1} ✓`):`Test tube ${i+1}`,`socket${i}`,known?(s.bad.includes(i)?'class="alert"':'disabled'):'');
+    }).join('')+'</div>'+
+    `<strong>Transmit ${job.a} ${job.multiply?'×':'+'} ${job.b}</strong>`+
+    row(...job.choices.map(n=>button(n,`answer${n}`)))];
 }
 
 function repair(action) {
-  const s = state;
-  if (action === 'start') { s.running = true; feedback = 'Test each socket. A numbered fault must be replaced with the power off.'; return; }
-  if (!s.running || s.end) return;
-  if (action === 'pause') { s.paused = !s.paused; feedback = s.paused ? 'Repair shift paused.' : 'Repair shift resumed.'; return; }
-  if (s.paused) return;
-  if (action.startsWith('power')) { s.power = Number(action.slice(5)); feedback = 'Power adjusted.'; }
-  if (action === 'fan') { s.fan = !s.fan; feedback = s.fan ? 'Cooling is on. Keep power low between jobs.' : 'Cooling is off. Watch the heat.'; }
-  if (action.startsWith('socket')) {
-    const i = Number(action.slice(6));
-    if (s.tested.includes(i) && s.bad.includes(i)) {
-      if (s.power) { feedback = 'Switch power off before replacing a tube.'; return; }
-      if (!s.spare) { feedback = 'There are no spare tubes left.'; return; }
-      s.bad = s.bad.filter(n=>n!==i);
+  const s=state;
+  if(action==='start'){s.running=true;feedback='Use the panel report to narrow your search. Power off to replace tubes.';return;}
+  if(!s.running||s.end)return;
+  if(action==='pause'){s.paused=!s.paused;feedback=s.paused?'Repair shift paused.':'Repair shift resumed.';return;}
+  if(s.paused)return;
+  if(action.startsWith('power')){s.power=Number(action.slice(5));feedback=s.power===1?'Low power restores reserve slowly.':'Power adjusted.';return;}
+  if(action==='fan'){s.fan=!s.fan;feedback=s.fan?'Fans are cooling the cabinets.':'Fans stopped.';return;}
+  if(action.startsWith('socket')){
+    const i=Number(action.slice(6));
+    if(s.tested.includes(i)&&s.bad.includes(i)){
+      if(s.power){feedback='Switch off before replacing a tube.';return;}
+      s.bad=s.bad.filter(n=>n!==i);
       s.spare--;
-      feedback = `Tube ${i+1} replaced. Each repair uses a spare.`;
-    } else {
-      if (!s.tested.includes(i)) s.tested.push(i);
-      feedback = s.bad.includes(i) ? `Tube ${i+1} has failed.` : `Tube ${i+1} passes its test.`;
+      feedback=`Tube ${i+1} replaced.`;
+    }else if(!s.tested.includes(i)){
+      s.tested.push(i);
+      if(s.bad.includes(i))s.diagnostic+=10;
+      else s.left=Math.max(0,s.left-3);
+      feedback=s.bad.includes(i)?`Tube ${i+1} failed the test.`:`Tube ${i+1} passed. Testing a working tube costs 3 seconds.`;
     }
+    return;
   }
-  if (action.startsWith('answer')) {
-    const [a,b] = problems[s.completed];
-    if (s.bad.length) { feedback = 'Repair every faulty tube before running the calculation.'; return; }
-    if (s.power !== 2) { feedback = 'Switch to high power to run the calculation.'; return; }
-    if (!s.fan || s.heat >= 82) { feedback = 'Start cooling and keep heat below 82% before running the calculation.'; return; }
-    if (Number(action.slice(6)) !== a+b) { s.mistakes++; feedback = 'Check your arithmetic and try again.'; return; }
-    s.completed++;
-    if(s.completed===problems.length) s.finishBonus=Math.floor(s.left)+(s.heat<65?20:0);
-    s.heat = Math.min(99,s.heat+12);
-    if (s.completed === problems.length) {
-      s.end = 'win';
-      feedback = 'Shift complete. Even this small bank needed spares, electricity and cooling to finish three jobs.';
-    } else {
-      s.bad = [s.completed === 1 ? 2 : 5];
-      s.tested = [];
-      feedback = 'Result transmitted. Another tube has failed. Diagnose the new fault before the next job.';
-    }
+  if(!action.startsWith('answer'))return;
+  if(s.bad.length){feedback='The faulty tube blocks the calculation.';return;}
+  if(s.power!==2){feedback='Switch to high power to run the calculation.';return;}
+  if(!s.fan||s.heat>=82){feedback='Use the fans and cool below 82% first.';return;}
+  if(s.charge<22){feedback='Reserve too low. Switch off or use low power to recharge.';return;}
+  if(Number(action.slice(6))!==s.jobs[s.completed].answer){s.mistakes++;feedback='That result was rejected. Check the calculation.';return;}
+  s.completed++;
+  s.charge-=22;
+  s.heat=Math.min(99,s.heat+16);
+  if(s.completed===s.jobs.length){
+    s.finishBonus=Math.floor(s.left)+Math.floor(s.charge/5)+(s.heat<70?20:0);
+    s.end='win';
+    feedback='All jobs delivered. The shift depended on spare tubes, cooling and enough power for each calculation.';
+  }else{
+    s.bad=shuffle(sequence(6)).slice(0,1);
+    s.tested=[];
+    if(s.completed===2){s.fan=false;s.heat=Math.min(96,s.heat+12);}
+    feedback=s.completed===2?'The cooling breaker tripped and another tube failed. Restore cooling before the final job.':'Result accepted. A new tube failed. Check its bank and save power for the next job.';
   }
 }
 
 function renderTube() {
-  const s=state;
-  const output = Number(s.hot && s.grid);
-  return [[`Cathode ${s.hot?'Hot':'Cold'}`, `Grid ${s.grid?'Near 0 V':'Negative'}`, `Output ${output}`, `Sent ${s.sent.join(' ') || '—'}`],
-    `<strong>Target: ${message.join(' ')} · ${s.end ? 'Message complete' : `Next bit: ${message[s.sent.length]}`}</strong>` +
-    (s.end ? '' : row(button('Toggle cathode heater','heater',`aria-pressed="${s.hot}"`),button('Change grid voltage','grid',`aria-pressed="${s.grid}"`),button('Send this bit','send','class="primary"')))];
+  const s=state, packet=Math.min(2,Math.floor(s.sent.length/4));
+  const target=s.packets[packet];
+  const output=Number(s.hot&&s.grid);
+  const shown=packet===0?target.bits.join(' '):'decode the dispatch';
+  const stats=[`Packet ${packet+1}/3`,`Cathode ${s.hot?'Hot':'Cold'}`,`Grid ${s.grid?'Near 0 V':'Negative'}`,
+    `Output ${output}`,`Signal integrity ${s.integrity}/3`];
+  const options=s.recalibrate?'disabled':'';
+  return [stats,`<div class="mission"><strong>${['Training dispatch','After-hours dispatch','Emergency dispatch'][packet]} · code ${target.value}</strong><p>
+    ${packet===0?`Send ${shown} from left to right.`:'Use the four place values in the packet log. Select the values that add up to the dispatch code, then send their bits left to right.'}
+    ${s.recalibrate?' Grid interference detected. Re-sync before sending.':''}</p></div>`+
+    (s.end?'':row(button('Cathode heater','heater',`aria-pressed="${s.hot}"`),button('Change grid voltage','grid',`aria-pressed="${s.grid}"`),
+      button('Send output bit','send',`class="primary" ${options}`),
+      ...(s.recalibrate?[button('Re-sync grid','sync')]:[])))];
 }
 
 function tube(action) {
   const s=state;
-  if (s.end) return;
-  if (action === 'heater') { s.hot=!s.hot; feedback=s.hot?'The heated cathode releases electrons.':'The cold cathode releases too few electrons for a signal.'; }
-  if (action === 'grid') { s.grid=!s.grid; feedback=s.grid?'The grid near 0 V allows released electrons toward the positive plate.':'The negative grid repels electrons and cuts off the plate current in this model.'; }
-  if (action === 'send') {
-    const bit=Number(s.hot && s.grid);
-    if (!s.hot || bit!==message[s.sent.length]) { s.mistakes++; s.streak=0; }
-    if (s.sent.length===0 && bit!==1) { feedback='For a 1, heat the cathode and allow the electrons through the grid.'; return; }
-    if (!s.hot) { feedback='Keep the cathode hot while signaling. Use the grid to switch the current.'; return; }
-    if (bit!==message[s.sent.length]) { feedback='That output differs from the next target bit. Adjust the grid and retry.'; return; }
-    s.sent.push(bit);
-    s.streak++;
-    s.bestStreak=Math.max(s.bestStreak,s.streak);
-    feedback='Bit transmitted. Use the grid to set the next output.';
-    if (s.sent.length===message.length) { s.end='win'; feedback='Message received. The hot cathode supplied electrons and the grid switched the plate current between 0 and 1.'; }
+  if(s.end)return;
+  if(action==='heater'){s.hot=!s.hot;feedback=s.hot?'The heated cathode releases electrons.':'The cathode is cold.';return;}
+  if(action==='grid'){s.grid=!s.grid;feedback=s.grid?'The grid allows electrons to reach the plate.':'The negative grid cuts off the plate current.';return;}
+  if(action==='sync'){s.recalibrate=false;s.grid=false;feedback='Grid re-synced to 0. Set the output for the next bit.';return;}
+  if(action!=='send')return;
+  if(s.recalibrate){feedback='Re-sync the grid so the receiver can read your next bit.';return;}
+  if(!s.hot){feedback='Heat the cathode first. The grid switches the current while the cathode stays hot.';return;}
+  const index=s.sent.length;
+  const bit=Number(s.grid);
+  const expected=s.packets[Math.floor(index/4)].bits[index%4];
+  if(bit!==expected){
+    s.integrity--;s.mistakes++;s.streak=0;
+    feedback='The receiver rejected that bit. Use the matching place value and try again.';
+    if(!s.integrity){s.end='loss';feedback='Signal lost after three rejected bits. Restart and check each dispatch code against 8, 4, 2 and 1.';}
+    return;
   }
+  s.sent.push(bit);s.streak++;s.bestStreak=Math.max(s.bestStreak,s.streak);
+  if(s.sent.length===12){s.end='win';feedback='All three dispatches received. You used the grid to switch the plate current and encode numbers in binary.';return;}
+  if(s.sent.length===6||s.sent.length===9){s.recalibrate=true;s.grid=!s.grid;feedback='Interference changed the grid voltage. Re-sync before sending the next bit.';return;}
+  feedback=s.sent.length%4===0?'Packet accepted. Decode the next dispatch.':'Bit accepted.';
 }
+
 const wiring = [
   ['normally-closed','Normally closed switch controlled by A'],
   ['series','A and B in series'],
@@ -124,103 +169,136 @@ function selector(name, value, options) {
   return `<select data-action="${name}"><option value="">Choose wiring</option>${options.map(([id,label]) =>
     `<option value="${id}" ${id===value?'selected':''}>${label}</option>`).join('')}</select>`;
 }
+function logicExpected(level,a,b) {
+  return [1-a,a&b,a|b,a^b][level];
+}
+
+const circuitBriefs=[
+  ['Darkroom alarm','Turn on the alarm when the light sensor is off.'],
+  ['Launch interlock','Launch only when both engineers turn their keys.'],
+  ['Backup station','Sound the bell when either sensor trips, including when both trip.'],
+  ['Binary checkout','Report the low bit on Sum and the high bit on Carry.']
+];
+
 function renderLogic() {
   const s=state;
-  const oneInput=s.level===0, adder=s.level===3, total=oneInput?2:4;
-  const out=gate(s.wires[0],s.a,s.b);
-  const carry=gate(s.wires[1],s.a,s.b);
-  const stats=[`Circuit ${s.level+1}/4`,`A: ${s.a}`, ...(!oneInput?[`B: ${s.b}`]:[]),
-    `${adder?'Sum':'Output'}: ${out??'—'}`, ...(adder?[`Carry: ${carry??'—'}`]:[]),`Passed ${s.passed.length}/${total}`];
-  if(s.end) return [stats,''];
-  const goal=['Output is 1 when A is 0.','Output is 1 only when both inputs are 1.','Output is 1 when either or both inputs are 1.',
-    'Add A and B. Sum is the low bit and carry is the high bit. For 1 + 1, the answer is 10₂.'][s.level];
-  return [stats,`<strong>Build ${levels[s.level]}. ${goal}</strong>` +
-    `<div class="actions"><label>${adder?'Sum wire':'Output wire'} ${selector('wire0',s.wires[0],adder?wiring:wiring.slice(0,3))}</label>` +
-    (adder?`<label>Carry wire ${selector('wire1',s.wires[1],wiring)}</label>`:'') + '</div>' +
-    row(button('Toggle A','a',`aria-pressed="${!!s.a}"`), ...(!oneInput?[button('Toggle B','b',`aria-pressed="${!!s.b}"`)]:[]),
-      button('Test this input','test','class="primary"')) +
-    (s.passed.length===total && !adder ? row(button('Unlock next circuit','next')) : '')];
+  const oneInput=s.level===0, adder=s.level===3;
+  const stats=[`Circuit ${s.level+1}/4`,`A: ${s.a}`,...(!oneInput?[`B: ${s.b}`]:[]),
+    `${adder?'Sum':'Output'}: ${gate(s.wires[0],s.a,s.b)??'—'}`,...(adder?[`Carry: ${gate(s.wires[1],s.a,s.b)??'—'}`]:[])];
+  if(s.end)return [stats,''];
+  const [name,brief]=circuitBriefs[s.level];
+  const ready=s.wires[0]&&(!adder||s.wires[1]);
+  const [a,b]=s.probe;
+  return [stats,`<div class="mission"><strong>${name} · Build ${levels[s.level]}</strong><p>${brief}${adder?' When both inputs are 1, the displayed result is 10₂.':''}</p></div>`+
+    `<div class="actions"><label>${adder?'Sum wire':'Output wire'} ${selector('wire0',s.wires[0],adder?wiring:wiring.slice(0,3))}</label>`+
+    (adder?`<label>Carry wire ${selector('wire1',s.wires[1],wiring)}</label>`:'')+'</div>'+
+    row(button('Toggle A','a',`aria-pressed="${!!s.a}"`),...(!oneInput?[button('Toggle B','b',`aria-pressed="${!!s.b}"` )]:[]))+
+    (s.passed.length?row(button('Unlock next circuit','next','class="primary"')):`<strong>Predict the ${adder?'sum':'output'} for A = ${a}${oneInput?'':`, B = ${b}`}, then run all tests.</strong>`+
+      row(button('Predict 0','predict0',ready?'':'disabled'),button('Predict 1','predict1',ready?'':'disabled')))];
 }
 
 function logic(action,value) {
   const s=state;
-  if(s.end) return;
-  if(action.startsWith('wire')) {
+  if(s.end)return;
+  if(action.startsWith('wire')){
     s.wires[Number(action.slice(4))]=value;
     s.passed=[];
-    feedback='Wiring changed. Test all input combinations using the new wiring.';
+    feedback='Wiring updated. Predict a result, then run the test sweep.';
+    return;
   }
-  if(action==='a'||action==='b') s[action]=1-s[action];
-  if(action==='next' && s.passed.length===(s.level===0?2:4)) {
-    s.level++; s.a=0; s.b=0; s.wires=[]; s.passed=[];
-    feedback='New circuit unlocked.';
+  if(action==='a'||action==='b'){s[action]=1-s[action];return;}
+  if(action==='next'&&s.passed.length){
+    s.level++;s.a=0;s.b=0;s.wires=[];s.passed=[];
+    s.probe=shuffle([[0,1],[1,0],[1,1],[0,0]])[0];
+    feedback='New circuit challenge unlocked.';
+    return;
   }
-  if(action==='test') {
-    const expected=[1-s.a,s.a&s.b,s.a|s.b,s.a^s.b][s.level];
-    const result=gate(s.wires[0],s.a,s.b);
-    const carry=gate(s.wires[1],s.a,s.b);
-    if(result!==expected || (s.level===3 && carry!==(s.a&s.b))) {
-      s.mistakes++;
-      feedback='This input did not match the goal. Recheck how your switches connect the output.';
-      return;
-    }
-    const input=s.a*2+s.b;
-    if(!s.passed.includes(input)) { s.passed.push(input); s.validated.add(s.level+':'+input); }
-    feedback=`Input test passed. ${s.passed.length=== (s.level===0?2:4) ? 'All input combinations passed.' : 'Try another input combination.'}`;
-    if(s.level===3 && s.passed.length===4) { s.end='win'; feedback='Adder complete. Logic gates turned two input bits into a sum and a carry.'; }
+  if(!action.startsWith('predict')||!s.wires[0]||(s.level===3&&!s.wires[1]))return;
+  const adder=s.level===3;
+  const inputs=s.level===0?[[0,0],[1,0]]:[[0,0],[0,1],[1,0],[1,1]];
+  const broken=inputs.find(([a,b])=>gate(s.wires[0],a,b)!==logicExpected(s.level,a,b)||(adder&&gate(s.wires[1],a,b)!==(a&b)));
+  if(broken){
+    [s.a,s.b]=broken;
+    s.mistakes++;
+    feedback=`Test failed at A = ${s.a}${s.level===0?'':`, B = ${s.b}`}. Expected ${logicExpected(s.level,s.a,s.b)}${adder?' for Sum and '+(s.a&s.b)+' for Carry':''}. Try a different connection.`;
+    return;
   }
+  [s.a,s.b]=s.probe;
+  if(Number(action.slice(-1))!==logicExpected(s.level,s.a,s.b)){
+    s.mistakes++;
+    feedback='The wiring passed, but your prediction missed. Read the lamp and try again.';
+    return;
+  }
+  s.passed=inputs.map(([a,b])=>a*2+b);
+  for(const input of s.passed)s.validated.add(s.level+':'+input);
+  feedback='Your prediction matched, and every input passed.';
+  if(adder){s.end='win';feedback='Adder complete. You built four circuits and correctly predicted how they switch.';}
 }
 
 function renderTycoon() {
   const s=state;
-  const stats=[`Cash $${s.cash}`,`Tube stock ${s.stock}`,`Racks ${s.racks}/5`,`Supply ${s.supply} kW`,
-    `Cooling ${s.cooling} rack${s.cooling===1?'':'s'}`,`Contracts ${s.jobs}/2+`];
+  const stats=[`Week ${Math.min(s.week,s.maxWeeks)}/${s.maxWeeks}`,`Cash $${s.cash}`,`Spare tubes ${s.stock}`,`Racks ${s.racks}/5`,`Supply ${s.supply} kW`,`Cooling ${s.cooling}`];
   if(s.end)return [stats,''];
-  return [stats,'<strong>Build at least two racks, finish two contracts and save $120 for research.</strong>' +
-    row(button('Buy 4 tubes · $16','buy'),button('Build rack · $18 + 4 tubes','build'),
-      button('Add 2 kW supply · $20','supply'),button('Cool one rack · $14','cool')) +
-    row(button('Run small contract','small','class="primary"'),button('Run large contract','large','class="primary"'),
-      button('Research transistors · $120','research')) +
-    '<p>Each running rack needs 2 kW and one cooling unit. Small jobs use one rack and pay $40 before power costs. Large jobs need two or more racks and pay $35 per rack before power costs. Jobs wear out one tube from stock.</p>'];
+  if(s.finalResearch)return [stats,row(button('Fund transistor research','research','class="primary"'))];
+  const offers=market(s);
+  return [stats,`<div class="mission"><strong>Fund transistor research before the end of week ${s.maxWeeks}</strong><p>Build two racks, deliver two contracts and save $120. Choose one contract or wait each week. You can shop before choosing.</p></div>`+
+    row(button('Buy 4 tubes · $16','buy'),button('Build rack · $18 + 4 tubes','build'),button('Add 2 kW · $20','supply'),button('Cool one rack · $14','cool'))+
+    '<div class="offer-grid">'+offers.map(({name,racks,payout,wear,id})=>{
+      const ready=s.racks>=racks&&s.supply>=racks*2&&s.cooling>=racks&&s.stock>=wear;
+      return `<article><strong>${name}</strong><p>Net $${payout-racks*5} · ${racks} rack${racks===1?'':'s'} · ${wear} spare tube${wear===1?'':'s'}</p>${button(ready?'Accept contract':'Check requirements',`offer${id}`,ready?'class="primary"':'')}</article>`;
+    }).join('')+'</div>'+
+    row(button('Wait a week','wait'),button('Research transistors · $120','research'))+
+    '<p>Each running rack needs 2 kW and cooling. The net payment accounts for electricity. Each job also uses the stated number of spare tubes.</p>'];
+}
+
+function market(s) {
+  const order = s.week%2 ? [0,2,3] : [1,2,4];
+  return order.map(id=>({...contracts[id],id}));
 }
 
 function tycoon(action) {
   const s=state;
-  if(s.end)return;
+  if(s.end||(s.finalResearch&&action!=='research'))return;
   const costs={buy:16,build:18,supply:20,cool:14,research:120};
-  if(action in costs && s.cash<costs[action]) { feedback='Not enough cash. Complete a contract or restart to try a different budget.'; return; }
-  if(action==='build' && (s.stock<4||s.racks>=5)) { feedback=s.racks>=5?'The workshop holds at most five racks.':'A rack needs four tubes from stock.'; return; }
-  if(action==='research' && (s.racks<2||s.jobs<2)) { feedback='Build at least two racks and complete two contracts before researching transistors.'; return; }
+  if(action in costs && s.cash<costs[action]){feedback='The cash balance is too low for that purchase.';return;}
+  if(action==='build'&&(s.stock<4||s.racks>=5)){feedback=s.racks>=5?'The workshop holds five racks.':'A rack needs four tubes.';return;}
+  if(action==='research'&&(s.racks<2||s.jobs<2)){feedback='Build two racks and deliver two contracts before researching.';return;}
   if(action in costs)s.cash-=costs[action];
-  if(action==='buy'){ s.stock+=4; feedback='Four tubes purchased. Keep at least one spare for contract work.'; }
-  if(action==='build'){ s.stock-=4; s.racks++; feedback='New rack built. Check your cooling and electrical capacity before loading it.'; }
-  if(action==='supply'){ s.supply+=2; feedback='Electrical supply increased by 2 kW.'; }
-  if(action==='cool'){ s.cooling++; feedback='Cooling now supports one more rack.'; }
-  if(action==='research'){ s.end='win'; feedback='Transistor research funded. Transistors could do similar switching work with less power and heat, opening the way to the next generation.'; }
-  if(action==='small'||action==='large') {
-    const used=action==='small'?1:s.racks;
-    if(s.racks<(action==='small'?1:2)){ feedback='Build more racks for this contract.'; return; }
-    if(s.supply<used*2){ feedback=`This contract needs ${used*2} kW. Expand your power supply or run a smaller job.`; return; }
-    if(s.cooling<used){ feedback=`This contract needs cooling for ${used} racks. Install more cooling or run a smaller job.`; return; }
-    if(!s.stock){ feedback='Buy spare tubes before running the contract.'; return; }
-    const gross=action==='small'?40:35*used;
+  if(action==='buy'){s.stock+=4;feedback='Four tubes added to stock.';}
+  if(action==='build'){s.stock-=4;s.racks++;feedback='Rack installed. Make sure you have enough power and cooling for your next contract.';}
+  if(action==='supply'){s.supply+=2;feedback='Electrical capacity expanded.';}
+  if(action==='cool'){s.cooling++;feedback='Cooling now supports one more rack.';}
+  if(action==='research'){s.end='win';feedback='Research funded. Smaller transistor switches could cut electricity and cooling costs.';return;}
+  if(action.startsWith('offer')){
+    const job=market(s).find(j=>j.id===Number(action.slice(5)));
+    if(!job)return;
+    const {racks:used,payout:gross,wear,name}=job;
+    if(s.racks<used||s.supply<used*2||s.cooling<used||s.stock<wear){feedback=`Requires ${used} rack(s), ${used*2} kW, cooling for ${used}, and ${wear} spare tube(s).`;return;}
     const electricity=5*used;
-    s.stock--; s.cash+=gross-electricity; s.jobs++;
-    s.ledger.unshift({kind:action,gross,electricity});
+    s.stock-=wear;s.cash+=gross-electricity;s.jobs++;
+    s.ledger.unshift({name,gross,electricity,wear});
     s.ledger.length=Math.min(s.ledger.length,4);
-    feedback=`Contract delivered: $${gross} earned, $${electricity} spent on electricity, and one spare tube used.`;
+    feedback=`${name} delivered. Earned $${gross-electricity} after electricity and used ${wear} spare tube(s).`;
+  }else if(action==='wait'){feedback='A week passed. New offers arrived.';}
+  else return;
+  if(s.week<s.maxWeeks){s.week++;return;}
+  if(s.racks>=2&&s.jobs>=2&&s.cash>=120){
+    s.finalResearch=true;
+    feedback+=' This was the final contract week. Fund research now.';
+  }else{
+    s.end='loss';feedback='The research deadline passed. Try spending less up front or choosing contracts with better returns.';
   }
 }
 
 const metrics={
-  repair:'50 per calculation, 10 per replacement. A finished shift earns time and cooling bonuses. Wrong answers cost 5.',
+  repair:'50 per calculation, 10 per fault found. Finish bonuses reward time, power reserve and cooling. Wrong answers cost 5.',
   tube:'20 per correct bit and 5 per bit in your best streak. Incorrect sends cost 5.',
   logic:'15 per distinct input tested correctly, plus 50 for completing the adder. Failed tests cost 5.',
-  tycoon:'25 per contract, 15 per rack and up to 75 for cash on hand. Funding research earns 75.'
+  tycoon:'25 per contract, 15 per rack and up to 75 for cash on hand. Funding research earns 75 plus 10 for each week remaining.'
 };
 const medals={
   repair:['ENIAC engineer',285],
-  tube:['Signal specialist',125],
+  tube:['Signal specialist',300],
   logic:['Circuit designer',260],
   tycoon:['Transistor pioneer',220]
 };
@@ -237,10 +315,10 @@ function freshState() {
 function score() {
   const s=state;
   const value={
-    repair:()=>s.completed*50+(5-s.spare)*10+s.finishBonus,
+    repair:()=>s.completed*50+s.diagnostic+s.finishBonus,
     tube:()=>s.sent.length*20+s.bestStreak*5,
     logic:()=>s.validated.size*15+(s.end==='win'?50:0),
-    tycoon:()=>s.jobs*25+s.racks*15+Math.min(75,Math.max(0,Math.floor((s.cash-95)/5)))+(s.end==='win'?75:0)
+    tycoon:()=>s.jobs*25+s.racks*15+Math.min(75,Math.max(0,Math.floor((s.cash-95)/5)))+(s.end==='win'?75+(7-s.week)*10:0)
   }[current]();
   return Math.max(0,value-s.mistakes*5);
 }
@@ -264,16 +342,17 @@ function renderRecord() {
     return `<p>Shift checklist: diagnose → replace with power off → cool the cabinets → run at high power.</p>`;
   }
   if(current==='tube') {
-    return `<div class="record-strip" aria-label="Transmission record"><strong>Signal log</strong>
-      ${message.map((bit,i)=>`<span class="${i<s.sent.length?'confirmed':''}" aria-label="Bit ${i+1}: ${s.sent[i]??'pending'}">${s.sent[i]??'·'}</span>`).join('')}
-      <span>Streak ${s.streak} · Best ${s.bestStreak}</span></div>`;
+    const packet=Math.min(2,Math.floor(s.sent.length/4));
+    return `<div class="record-strip" aria-label="Transmission record"><strong>Current packet</strong>
+      ${[8,4,2,1].map((value,i)=>`<span class="${s.sent[packet*4+i]!==undefined?'confirmed':''}">${value}: ${s.sent[packet*4+i]??'·'}</span>`).join('')}
+      <span>Received ${Math.floor(s.sent.length/4)}/3 · Streak ${s.streak}</span></div>`;
   }
   if(current==='logic') {
     const inputs=s.level===0?[0,2]:[0,1,2,3];
     return `<div class="record-strip" aria-label="Input combinations"><strong>Test record</strong>
       ${inputs.map(n=>`<span class="${s.passed.includes(n)?'confirmed':''}">${s.level===0?n>>1:`${n>>1}${n&1}`} ${s.passed.includes(n)?'✓':'·'}</span>`).join('')}</div>`;
   }
-  return s.ledger.length?`<div class="ledger"><strong>Recent contracts</strong><ul>${s.ledger.map(job=>`<li>${job.kind==='small'?'Small':'Large'} contract · $${job.gross-job.electricity} after electricity · 1 tube used</li>`).join('')}</ul></div>`:'';
+  return s.ledger.length?`<div class="ledger"><strong>Recent contracts</strong><ul>${s.ledger.map(job=>`<li>${job.name} · ${job.gross-job.electricity} after electricity · ${job.wear} spare tube(s) used</li>`).join('')}</ul></div>`:'';
 }
 
 const renderers={repair:renderRepair,tube:renderTube,logic:renderLogic,tycoon:renderTycoon};
@@ -325,6 +404,8 @@ function advance(ms) {
   s.left=Math.max(0,s.left-seconds);
   const heatRate=[-.8,.7,3.8][s.power]-(s.fan?3.1:0);
   s.heat=Math.max(22,Math.min(100,s.heat+seconds*heatRate));
+  s.charge=Math.max(0,Math.min(100,s.charge+seconds*([9,5,-4][s.power]-(s.fan?1:0))));
+  if(s.charge===0){s.power=0;feedback='Power cut out. Stay off or in low power to recharge.';draw();}
   if(s.left<=0||s.heat>=100){
     s.end='loss';
     feedback=s.left<=0?'Time ran out. Try diagnosing tubes first and running at high power only when needed.':'ENIAC overheated. Use cooling and reduce power between calculations.';

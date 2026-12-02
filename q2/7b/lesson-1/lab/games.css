@@ -65,4 +65,11 @@ svg .heat { transform-box: fill-box; transform-origin: center; animation: glow 1
 @keyframes indicator { to { opacity: .54; } }
 @keyframes drift { from { opacity: .12; transform: translateX(0); } 20%, 80% { opacity: 1; } to { opacity: .12; transform: translateX(var(--travel)); } }
 @media (max-width: 520px) { .card { grid-template-columns: minmax(6rem, 34%) 1fr; gap: .65rem; } }
+.mission { max-width: 52rem; border-left: .3rem solid #388c73; background: #e3eee7; padding: .65rem .9rem; border-radius: .35rem; }
+.mission p { margin: .2rem 0 0; }
+.offer-grid { max-width: 52rem; display: grid; gap: .65rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); }
+.offer-grid article { background: #fff; border: 1px solid #9db8ac; padding: .75rem; border-radius: .45rem; }
+.offer-grid p { margin: .25rem 0 .6rem; }
+#controls { grid-template-columns: minmax(0,1fr); }
+.offer-grid article { min-width: 0; overflow-wrap: anywhere; }
 
