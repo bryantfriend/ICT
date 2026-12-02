@@ -1,10 +1,10 @@
 import { art } from './visuals.js';
 
 const games = {
-  repair: {name:'ENIAC: Emergency Repair', hint:'Tap red tubes. Tap the fan when heat rises.', keys:['1–6','Space'], goal:12, time:45},
-  tube: {name:'Inside the Vacuum Tube', hint:'Match the flashing bit before it reaches the grid.', keys:['0','1'], goal:12, time:40},
-  logic: {name:'Vacuum Tube Logic Lab', hint:'Tap the gate that makes the lamps match.', keys:['1','2','3'], goal:10, time:45},
-  tycoon: {name:'Computer Tycoon: 1945', hint:'Tap jobs. Build 3 racks and earn $120.', keys:['1','2','3','Space'], goal:120, time:50}
+  repair: {name:'ENIAC: Emergency Repair', hint:'Click 12 flashing red tubes to repair them. Click Fan before the heat hits 100%.', keys:['1–6','Space'], goal:12, time:45},
+  tube: {name:'Inside the Vacuum Tube', hint:'Watch the incoming number. Press 0 to block the signal or 1 to let it through. Match 12 before time runs out.', keys:['0','1'], goal:12, time:40},
+  logic: {name:'Vacuum Tube Logic Lab', hint:'Look at the four target lamps. Pick NOT, AND, or OR to match the pattern. Get 10 right.', keys:['1','2','3'], goal:10, time:45},
+  tycoon: {name:'Computer Tycoon: 1945', hint:'Choose green jobs to earn money. Spend $18 on each extra rack. Build 3 racks and earn $120 in total.', keys:['1','2','3','Space'], goal:120, time:50}
 };
 const $ = id => document.getElementById(id);
 const pick = list => list[Math.floor(Math.random()*list.length)];
@@ -84,7 +84,7 @@ function hit(amount=1) {
   s.score+=100+Math.min(10,s.combo-1)*15+(current==='tycoon'?amount*3:0);
   s.feedback=s.combo>=3?`✓  ×${s.combo} combo`:'✓';
   saveBest();
-  if(s.progress>=games[current].goal&&(current!=='tycoon'||s.racks>=3))end(true);
+  if(s.progress>=games[current].goal&&(current!=='tycoon'||s.racks>=3)&&current!=='logic')end(true);
 }
 
 function miss(message) {
@@ -96,6 +96,7 @@ function miss(message) {
 function act(action) {
   if(action==='start'){start();return;}
   if(s.phase!=='play')return;
+  if(s.delay)return;
   s.lastAction=action;
   s.fx=null;
   if(current==='repair'){
@@ -122,7 +123,11 @@ function act(action) {
     s.wires=[gates[choice]];
     [s.a,s.b]=[[0,0],[0,1],[1,0],[1,1]].find(([a,b])=>gate(gates[choice],a,b)!==gate(gates[s.target],a,b))||[1,1];
     s.fx={kind:choice===s.target?'match':'mismatch'};
-    if(choice===s.target){hit();if(s.phase==='play')s.delay=.45;}
+    if(choice===s.target){
+      hit();
+      s.feedback=`✓ Correct! ${symbols[choice]} matches all four lamps.`;
+      s.delay=2.5;
+    }
     else miss('× Lamps differ');
   }else{
     if(action==='upgrade'){
@@ -146,6 +151,14 @@ function act(action) {
 function tick(ms) {
   if(!s||s.phase!=='play')return;
   const dt=ms/1000;
+  if(current==='logic'&&s.delay){
+    s.delay=Math.max(0,s.delay-dt);
+    if(!s.delay){
+      if(s.progress>=games.logic.goal){end(true);return;}
+      s.fx=null;s.feedback='';nextChallenge();draw();
+    }
+    return;
+  }
   s.left=Math.max(0,s.left-dt);
   s.age+=dt;
   if(s.delay){
@@ -167,8 +180,8 @@ function tick(ms) {
   updateLive();
 }
 
-function button(action,label,cls='',pressed=false) {
-  return `<button type="button" class="pad ${cls}" data-action="${action}" aria-pressed="${pressed}">${label}</button>`;
+function button(action,label,cls='',pressed=false,disabled=false) {
+  return `<button type="button" class="pad ${cls}" data-action="${action}" aria-pressed="${pressed}" ${disabled?'disabled':''}>${label}</button>`;
 }
 
 function controls() {
@@ -177,7 +190,7 @@ function controls() {
   if(current==='repair')return `<div class="pad-grid sockets">${range(6).map(i=>button(i,`${i+1} ${s.bad.includes(i)?'⚡':'●'}`,s.bad.includes(i)?'fault':'')).join('')}</div>`+
     button('fan','❄ Fan',s.fan?'good':'',s.fan);
   if(current==='tube')return `<div class="pad-grid two">${button(0,'0 · Block','bit zero')}${button(1,'1 · Flow','bit one')}</div>`;
-  if(current==='logic')return `<div class="pad-grid three">${symbols.map((name,i)=>button(i,`<span aria-hidden="true">${['◁','⌒','≫'][i]}</span> ${name}<small>${['Flip A','Both 1','Any 1'][i]}</small>`)).join('')}</div>`;
+  if(current==='logic')return `<div class="pad-grid three">${symbols.map((name,i)=>button(i,`<span aria-hidden="true">${['◁','⌒','≫'][i]}</span> ${name}<small>${['Flip A','Both 1','Any 1'][i]}</small>`,s.delay&&i===s.target?'good':'',false,Boolean(s.delay))).join('')}</div>`;
   return `<div class="pad-grid three">${s.options.map((need,i)=>button(i,`▥ ${need}<small>+$${6+need*6}</small>`,need<=s.racks?'good':'locked')).join('')}</div>`+
     button('upgrade',`↑ Rack · $18`,s.coins>=18&&s.racks<5?'good':'locked');
 }
@@ -187,7 +200,7 @@ function challenge() {
   if(current==='tube')return `<div class="signal-strip"><span>INCOMING</span><strong class="pulse-bit">${s.target}</strong><div class="track" aria-hidden="true"><i id="arrival"></i></div></div>`;
   if(current==='logic'){
     const pairs=[[0,0],[0,1],[1,0],[1,1]];
-    return '<div class="lamp-grid" aria-label="Target lamps">'+pairs.map(([a,b])=>{
+    return '<strong class="lamp-label">Inputs → Target lamps</strong><div class="lamp-grid" aria-label="Target lamps">'+pairs.map(([a,b])=>{
       const out=gate(gates[s.target],a,b);
       return `<span><small>${a} ${b}</small><b class="${out?'lamp on':'lamp'}">${out}</b></span>`;
     }).join('')+'</div>';
@@ -215,6 +228,7 @@ function draw() {
   $('visual').innerHTML=art(current,s,false,gate);
   $('visual').classList.toggle('tap-panel',current==='repair'&&s.phase==='play');
   $('controls').innerHTML=challenge()+controls();
+  $('feedback').classList.toggle('correct-feedback',current==='logic'&&Boolean(s.delay));
   $('feedback').textContent=s.phase==='win'?'🏆 Mission complete!':s.phase==='loss'?`⏱ Try again${s.feedback==='Overheated'?' · Overheated':''}`:s.feedback;
   updateLive();
   if(focus)$('controls').querySelector(`[data-action="${focus}"]`)?.focus({preventScroll:true});
