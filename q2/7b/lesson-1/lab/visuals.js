@@ -103,15 +103,21 @@ function tycoonScene(prefix,s,preview) {
   const cooling = preview?racks:s.cooling;
   const supply = preview?8:s.supply;
   const powered = Math.min(racks,Math.floor(supply/2),cooling);
+  const jammed=preview?-1:s.jammed;
+  const running=preview?[0,1,2]:s.jobs?.flatMap(job=>job.racks)||[];
   return `${text(39,45,'COMPUTING WORKSHOP','display-label')}
     ${text(781,45,'1945','minor','end')}
     <path d="M34 223 104 97H717L785 223v54H34Z" fill="#202735" stroke="#736078" stroke-width="2"/>
     <path d="M34 223H785M63 247H755M111 273l125-51m81 53 44-53m142 53-32-53m211 53-104-53" stroke="#5c485b" fill="none"/>
-    ${trace('M106 104H706',cooling>0)}
-    ${Array.from({length:5},(_,i)=>i<racks?
-       `<g transform="translate(${122+i*124} 115) scale(.72)">${cabinet(prefix,0,0,String(i+1).padStart(2,'0'),i<powered,false,false,true)}</g>`:
-       `<path d="M${120+i*124} 234v-99h75v99" fill="none" stroke="#826d82" stroke-dasharray="5 6"/>`).join('')}
-    ${text(42,302,`${racks} RACKS BUILT`,'minor')}${text(779,302,`${powered} READY FOR WORK`,'minor','end')}`;
+    ${trace('M106 104H706',running.length>0)}
+    ${Array.from({length:5},(_,i)=>{
+      const x=122+i*124;
+      if(i>=racks)return `<path d="M${x} 234v-99h75v99" fill="none" stroke="#826d82" stroke-dasharray="5 6"/>`;
+      const broken=i===jammed, active=running.includes(i);
+      return `<g transform="translate(${x} 115) scale(.72)">${cabinet(prefix,0,0,String(i+1).padStart(2,'0'),active&&!broken,broken,true,true)}</g>`+
+        text(x+37,266,broken?'FAULT':active?'WORKING':'READY','serial','middle');
+    }).join('')}
+    ${text(42,302,`${racks} RACKS BUILT`,'minor')}${text(779,302,`${running.length} BUSY · ${Math.max(0,powered-running.length-(jammed>=0&&!running.includes(jammed)?1:0))} FREE`,'minor','end')}`;
 }
 
 const FX_COLORS = { heat:'#ff8a59', mint:'#7cffcf', cyan:'#7beeff', gold:'#ffcd78', rose:'#ff8a9f' };
@@ -163,6 +169,15 @@ function animationOverlay(id,s) {
     const color=match?mint:rose;
     overlay=ring(711,139,color)+sparks(711,139,color,8)+
       `<path d="M155 124H225L284 157H665" fill="none" stroke="${color}" class="fx-sweep" pathLength="1"/>`;
+  } else if(fx.kind==='fault'||fx.kind==='fix'){
+    const x=160+fx.rack*124, color=fx.kind==='fault'?rose:mint;
+    overlay=ring(x,160,color)+sparks(x,160,color)+badge(x,106,fx.kind==='fault'?'FAULT':'FIXED',color);
+  } else if(fx.kind==='cool'){
+    overlay=ring(410,105,cyan,57)+trace('M106 104H706',true)+badge(410,83,'COOLING',cyan);
+  } else if(fx.kind==='research'){
+    overlay=ring(410,155,gold,55)+sparks(410,155,gold,24)+badge(410,136,'TRANSISTORS',gold);
+  } else if(fx.kind==='dispatch'){
+    overlay=ring(410,105,mint,42);
   } else if(fx.kind==='build'){
     const x=160+fx.rack*124;
     overlay=ring(x,183,cyan,37)+sparks(x,160,cyan)+badge(x,109,'RACK UP',cyan);

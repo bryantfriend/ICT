@@ -4,7 +4,7 @@ const games = {
   repair: {name:'ENIAC: Emergency Repair', hint:'Click 12 flashing red tubes to repair them. Click Fan before the heat hits 100%.', keys:['1–6','Space'], goal:12, time:45},
   tube: {name:'Inside the Vacuum Tube', hint:'Watch the incoming number. Press 0 to block the signal or 1 to let it through. Match 12 before time runs out.', keys:['0','1'], goal:12, time:40},
   logic: {name:'Vacuum Tube Logic Lab', hint:'Look at the four target lamps. Pick NOT, AND, or OR to match the pattern. Get 10 right.', keys:['1','2','3'], goal:10, time:45},
-  tycoon: {name:'Computer Tycoon: 1945', hint:'Choose green jobs to earn money. Spend $18 on each extra rack. Build 3 racks and earn $120 in total.', keys:['1','2','3','Space'], goal:120, time:50}
+  tycoon: {name:'Computer Tycoon: 1945', hint:'Start green jobs. Build 3 racks and earn $150 to unlock research.', keys:['1','2','3','Space'], goal:150, time:65}
 };
 const $ = id => document.getElementById(id);
 const pick = list => list[Math.floor(Math.random()*list.length)];
@@ -17,7 +17,7 @@ const initial = {
   repair:{power:2, fan:false, heat:25, tested:[], bad:[]},
   tube:{hot:true, grid:false},
   logic:{wires:[], level:1, a:0, b:0},
-  tycoon:{racks:1,cooling:1,supply:2}
+  tycoon:{racks:1,cooling:1,supply:2,heat:15,jammed:-1,cooldown:0}
 };
 const keyFor = id => 'ict.arcade.best.'+id;
 let current='', s=null, last=performance.now(), frame=0;
@@ -38,7 +38,7 @@ function makeRound() {
   if(!current){s=null;return;}
   best=loadBest();
   s={...initial[current],score:0,combo:0,progress:0,left:games[current].time,
-    phase:'ready',age:0,delay:0,feedback:'',lastAction:'',coins:0,options:[],bits:[0,1,0,1],target:0};
+    phase:'ready',age:0,delay:0,feedback:'',lastAction:'',coins:0,options:[],jobs:[],bits:[0,1,0,1],target:0};
 }
 
 function nextChallenge() {
@@ -56,9 +56,7 @@ function nextChallenge() {
     s.wires=[];
     s.a=0;s.b=0;
   } else {
-    const ready=pick(range(s.racks).map(i=>i+1));
-    s.options=[ready,1+Math.floor(Math.random()*5),1+Math.floor(Math.random()*5)];
-    s.options.sort((a,b)=>a-b);
+    s.options=range(3).map(workshopOffer);
   }
 }
 
@@ -130,19 +128,7 @@ function act(action) {
     }
     else miss('× Lamps differ');
   }else{
-    if(action==='upgrade'){
-      if(s.coins<18||s.racks>=5)return;
-      s.coins-=18;s.racks++;s.fx={kind:'build',rack:s.racks-1};s.cooling=s.racks;s.supply=s.racks*2;s.feedback='↑ Rack installed';
-      if(s.progress>=games[current].goal&&s.racks>=3)end(true);
-      else nextChallenge();
-    }else{
-      const need=s.options[Number(action)];
-      if(need>s.racks){s.fx={kind:'reject'};miss('× Need more racks');draw();return;}
-      const payment=6+need*6;
-      s.coins+=payment;s.fx={kind:'pay',amount:payment};
-      hit(payment);
-      if(s.phase==='play')nextChallenge();
-    }
+    workshopAction(action);
   }
   if(!s.left&&s.phase==='play')end(false);
   else draw();
@@ -175,13 +161,121 @@ function tick(ms) {
   if(current==='tube'&&!s.delay&&s.age>=Math.max(1.25,3.1-s.progress*.11)){
     s.fx={kind:'jam'};miss('× Signal missed');nextChallenge();draw();
   }
-  if(current==='tycoon'&&s.age>=3.2){s.fx=null;nextChallenge();draw();}
+  if(current==='tycoon')tickWorkshop(dt);
   if(s.left<=0){end(false);return;}
   updateLive();
 }
 
 function button(action,label,cls='',pressed=false,disabled=false) {
   return `<button type="button" class="pad ${cls}" data-action="${action}" aria-pressed="${pressed}" ${disabled?'disabled':''}>${label}</button>`;
+}
+
+const workshopOffers=[
+  {name:'Tables',need:1,pay:16,duration:2.8,life:10},
+  {name:'Weather',need:2,pay:37,duration:4.2,life:10},
+  {name:'Science lab',need:3,pay:63,duration:5,life:10},
+  {name:'Rush order',need:2,pay:49,duration:5.3,life:5.8,rush:true},
+  {name:'Rush order',need:3,pay:78,duration:6,life:6.5,rush:true}
+];
+
+function workshopOffer(slot) {
+  const offer=workshopOffers[slot===0?0:slot===1?1:pick([2,3,4])];
+  return {...offer,left:offer.life};
+}
+
+function freeRacks() {
+  return range(s.racks).filter(rack=>rack!==s.jammed&&!s.jobs.some(job=>job.racks.includes(rack)));
+}
+
+function canResearch() {
+  return s.racks>=3&&s.progress>=games.tycoon.goal&&s.coins>=45;
+}
+
+function workshopAction(action) {
+  if(action==='upgrade'){
+    if(s.coins<24||s.racks>=5)return;
+    s.coins-=24;s.racks++;s.cooling=s.racks;s.supply=s.racks*2;
+    s.fx={kind:'build',rack:s.racks-1};s.feedback='↑ Rack installed';
+    return;
+  }
+  if(action==='cool'){
+    if(s.cooldown>0)return;
+    s.heat=Math.max(0,s.heat-35);s.cooldown=5;s.fx={kind:'cool'};s.feedback='❄ Workshop cooled';
+    return;
+  }
+  if(action==='fix'){
+    if(s.jammed<0)return;
+    s.fx={kind:'fix',rack:s.jammed};s.jammed=-1;s.heat=Math.max(0,s.heat-20);s.feedback='⚡ Rack back online';
+    return;
+  }
+  if(action==='research'){
+    if(!canResearch())return;
+    s.coins-=45;s.fx={kind:'research'};end(true);return;
+  }
+  const slot=Number(action),offer=s.options[slot];
+  if(!offer)return;
+  const free=freeRacks();
+  if(free.length<offer.need){
+    s.fx={kind:'reject'};s.feedback=`Need ${offer.need} free racks`;return;
+  }
+  s.jobs.push({...offer,racks:free.slice(0,offer.need),left:offer.duration});
+  s.options[slot]=workshopOffer(slot);
+  s.fx={kind:'dispatch'};s.feedback=`▶ ${offer.name} running`;
+}
+
+function tickWorkshop(dt) {
+  let changed=false;
+  const previousCooldown=s.cooldown;
+  s.cooldown=Math.max(0,s.cooldown-dt);
+  if(previousCooldown>0&&!s.cooldown)changed=true;
+  for(let i=0;i<s.options.length;i++){
+    s.options[i].left-=dt;
+    if(s.options[i].left<=0){s.options[i]=workshopOffer(i);changed=true;}
+  }
+  const busy=s.jobs.reduce((total,job)=>total+job.racks.length,0);
+  s.heat=clamp(s.heat+dt*(busy===0?-12:busy>=2?5*busy:2),0,100);
+  const finished=[];
+  for(const job of s.jobs){
+    if(job.racks.includes(s.jammed))continue;
+    job.left-=dt;
+    if(job.left<=0)finished.push(job);
+  }
+  if(finished.length){
+    s.jobs=s.jobs.filter(job=>job.left>0);
+    for(const job of finished){
+      s.coins+=job.pay;s.progress+=job.pay;s.combo++;
+      s.score+=job.pay*6+Math.min(5,s.combo)*15;
+    }
+    saveBest();
+    const total=finished.reduce((sum,job)=>sum+job.pay,0);
+    s.fx={kind:'pay',amount:total};s.feedback=`✓ Delivered · +$${total}`;changed=true;
+  }
+  if(s.heat>=100&&s.jammed<0&&s.jobs.length){
+    s.jammed=pick(s.jobs.flatMap(job=>job.racks));
+    s.heat=75;s.combo=0;s.fx={kind:'fault',rack:s.jammed};
+    s.feedback=`⚠ Rack ${s.jammed+1} down!`;changed=true;
+  }
+  if(changed)draw();
+}
+
+function workshopControls() {
+  const free=freeRacks().length;
+  return '<div class="pad-grid three workshop-offers">'+s.options.map((job,i)=>
+    button(i,`${job.rush?'⚡ ':''}${job.name}<small>▥ ${job.need} · +$${job.pay}</small><span class="offer-clock"><i data-offer="${i}"></i></span>`,free>=job.need?'good':'locked')
+  ).join('')+'</div>'+
+    '<div class="workshop-tools">'+
+    button('upgrade','↑ Rack · $24',s.coins>=24&&s.racks<5?'good':'locked',false,s.coins<24||s.racks>=5)+
+    button('cool','❄ Cool',s.cooldown?'locked':'',false,Boolean(s.cooldown))+
+    (s.jammed>=0?button('fix',`⚡ Fix rack ${s.jammed+1}`,'fault'):'')+
+    button('research','⚗ Research · $45',canResearch()?'primary':'locked',false,!canResearch())+
+    '</div>';
+}
+
+function workshopQueue() {
+  if(!s.jobs.length)return '<p class="workshop-idle">No jobs running</p>';
+  return '<div class="workshop-queue" aria-label="Running jobs">'+s.jobs.map((job,i)=>
+    `<div class="${job.racks.includes(s.jammed)?'job paused':'job'}"><strong>${job.racks.includes(s.jammed)?'⚠':'▶'} ${job.name}</strong><span class="workshop-progress"><i data-job="${i}"></i></span></div>`
+  ).join('')+'</div>';
 }
 
 function controls() {
@@ -191,12 +285,12 @@ function controls() {
     button('fan','❄ Fan',s.fan?'good':'',s.fan);
   if(current==='tube')return `<div class="pad-grid two">${button(0,'0 · Block','bit zero')}${button(1,'1 · Flow','bit one')}</div>`;
   if(current==='logic')return `<div class="pad-grid three">${symbols.map((name,i)=>button(i,`<span aria-hidden="true">${['◁','⌒','≫'][i]}</span> ${name}<small>${['Flip A','Both 1','Any 1'][i]}</small>`,s.delay&&i===s.target?'good':'',false,Boolean(s.delay))).join('')}</div>`;
-  return `<div class="pad-grid three">${s.options.map((need,i)=>button(i,`▥ ${need}<small>+$${6+need*6}</small>`,need<=s.racks?'good':'locked')).join('')}</div>`+
-    button('upgrade',`↑ Rack · $18`,s.coins>=18&&s.racks<5?'good':'locked');
+  return workshopControls();
 }
 
 function challenge() {
   if(s.phase!=='play')return '';
+  if(current==='tycoon')return workshopQueue();
   if(current==='tube')return `<div class="signal-strip"><span>INCOMING</span><strong class="pulse-bit">${s.target}</strong><div class="track" aria-hidden="true"><i id="arrival"></i></div></div>`;
   if(current==='logic'){
     const pairs=[[0,0],[0,1],[1,0],[1,1]];
@@ -211,8 +305,18 @@ function challenge() {
 function updateLive() {
   if(!s)return;
   $('stats').innerHTML=`<span>⏱ ${Math.ceil(s.left)}s</span><span>★ ${s.score}</span><span>Best ${best}</span>`+
-    (current==='repair'?`<span class="${s.heat>=70?'hot':''}">♨ ${Math.round(s.heat)}%</span>`:current==='tycoon'?`<span>$${s.coins} · ▥ ${s.racks}</span>`:'')+
+    (current==='repair'?`<span class="${s.heat>=70?'hot':''}">♨ ${Math.round(s.heat)}%</span>`:current==='tycoon'?`<span>$${s.coins} · ▥ ${freeRacks().length}/${s.racks} free</span><span class="${s.heat>=75?'hot':''}">♨ ${Math.round(s.heat)}%</span>`:'')+
     `<span>${current==='tycoon'?'$':''}${s.progress}/${games[current].goal}</span>`;
+  if(current==='tycoon'&&s.phase==='play'){
+    for(const meter of $('controls').querySelectorAll('[data-job]')){
+      const job=s.jobs[Number(meter.dataset.job)];
+      if(job)meter.style.width=((1-job.left/job.duration)*100)+'%';
+    }
+    for(const meter of $('controls').querySelectorAll('[data-offer]')){
+      const offer=s.options[Number(meter.dataset.offer)];
+      meter.style.width=(offer.left/offer.life*100)+'%';
+    }
+  }
   const arrival=$('arrival');
   if(arrival)arrival.style.width=`${clamp(s.age/Math.max(1.25,3.1-s.progress*.11)*100,0,100)}%`;
   if(current==='repair'){
@@ -264,6 +368,7 @@ document.addEventListener('keydown',event=>{
   if(current==='tube'&&['0','1'].includes(event.key))action=event.key;
   if(current!=='tube'&&/^[1-6]$/.test(event.key)&&(current==='repair'||Number(event.key)<=3))action=String(Number(event.key)-1);
   if(event.code==='Space'&&(current==='repair'||current==='tycoon'))action=current==='repair'?'fan':'upgrade';
+  if(current==='tycoon'&&['c','f','r'].includes(event.key.toLowerCase()))action={c:'cool',f:'fix',r:'research'}[event.key.toLowerCase()];
   if(action!==undefined){event.preventDefault();act(action);}
 });
 window.addEventListener('hashchange',route);

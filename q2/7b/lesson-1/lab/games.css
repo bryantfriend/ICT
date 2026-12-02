@@ -124,4 +124,19 @@ body:has(#game:not([hidden])) .context { margin-block: .75rem .25rem; }
 .lamp-label { font-size: .93rem; }
 #controls .pad.good:disabled { opacity: 1; border-color: #278357; }
 #feedback.correct-feedback { padding: .55rem .8rem; border-left: .3rem solid #278357; border-radius: .3rem; background: #d5f4e2; color: #104a30; font-weight: 800; }
+.workshop-offers .pad { position: relative; padding-bottom: .75rem; overflow: hidden; }
+.workshop-offers .pad small { font-size: .85em; }
+.offer-clock { position: absolute; inset: auto 0 0; height: .25rem; background: #9cb3a077; }
+.offer-clock i,.workshop-progress i { display: block; height: 100%; background: #227c58; }
+.workshop-offers .locked .offer-clock i { background: #976235; }
+.workshop-tools { display: flex; flex-wrap: wrap; gap: .4rem; }
+.workshop-tools .pad { flex: 1 1 8.2rem; }
+.workshop-idle { margin: 0; color: #5c4c4b; font-size: .9rem; }
+.workshop-queue { display: grid; gap: .3rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr)); }
+.job { display: grid; gap: .2rem; padding: .35rem .6rem; border-radius: .4rem; background: #203b44; color: #e8fff4; font-size: .85rem; }
+.job.paused { background: #7b2d35; }
+.workshop-progress { display: block; height: .34rem; border-radius: .5rem; overflow: hidden; background: #ffffff40; }
+.workshop-progress i { background: #86f5be; }
+.job.paused i { background: #fabb81; }
+@media(max-width: 460px) { #controls .workshop-offers .pad { font-size: .9rem; } }
 
